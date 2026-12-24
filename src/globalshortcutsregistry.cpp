@@ -11,6 +11,7 @@
 #include "component.h"
 #include "globalshortcut.h"
 #include "globalshortcutcontext.h"
+#include "kglobalaccel_interface.h"
 #include "kglobalshortcutinfo_p.h"
 #include "kserviceactioncomponent.h"
 #include "logging.h"

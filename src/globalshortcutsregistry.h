@@ -29,6 +29,7 @@
 
 class Component;
 class GlobalShortcut;
+class KGlobalAccelInterface;
 
 /**
  * Global Shortcut Registry.
@@ -139,6 +140,7 @@ private:
     friend struct KGlobalAccelDPrivate;
     friend class Component;
     friend class KGlobalAccelD;
+    friend class KGlobalAccelInterface;
 
     Component *createComponent(const QString &uniqueName, const QString &friendlyName);
     KServiceActionComponent *createServiceActionComponent(const QString &uniqueName);
