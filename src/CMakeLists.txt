@@ -44,6 +44,7 @@ target_link_libraries(KGlobalAccelD
         KF6::Service
         KF6::KIOGui
         KF6::JobWidgets
+        KF6::WindowSystem
 )
 
 set_target_properties(KGlobalAccelD PROPERTIES VERSION ${KGLOBALACCELD_VERSION}
