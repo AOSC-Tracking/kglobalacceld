@@ -135,6 +135,10 @@ public Q_SLOTS:
 
     void writeSettings();
 
+    void grabKeys();
+
+    void ungrabKeys();
+
 Q_SIGNALS:
     void needsSave();
 
@@ -168,6 +172,7 @@ private:
 
     QMultiHash<QKeySequence, GlobalShortcut *> _active_keys;
     QKeySequence _active_sequence;
+    QHash<int, int> _keys_count;
 
     Qt::KeyboardModifiers m_currentModifiers;
     // State machine:

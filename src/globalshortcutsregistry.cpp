@@ -846,6 +846,39 @@ bool GlobalShortcutsRegistry::registerKey(const QKeySequence &key, GlobalShortcu
     qCDebug(KGLOBALACCELD) << "Registering key" << QKeySequence(key).toString() << "for" << shortcut->context()->component()->uniqueName() << ":"
                            << shortcut->uniqueName();
 
+    bool error = false;
+    int i;
+    for (i = 0; i < key.count(); i++) {
+        const int combined = key[i].toCombined();
+        auto it = _keys_count.find(combined);
+        if (it != _keys_count.end()) {
+            ++*it;
+            continue;
+        }
+        if (!_manager->grabKey(combined, true)) {
+            error = true;
+            break;
+        }
+        ++_keys_count[combined];
+    }
+
+    if (error) {
+        for (--i; i >= 0; --i) {
+            const int combined = key[i].toCombined();
+            auto it = _keys_count.find(combined);
+            if (it == _keys_count.end()) {
+                continue;
+            }
+            if (it.value() == 1) {
+                _keys_count.erase(it);
+                _manager->grabKey(combined, false);
+            } else {
+                --(it.value());
+            }
+        }
+        return false;
+    }
+
     _active_keys.insert(key, shortcut);
 
     return true;
@@ -859,6 +892,20 @@ bool GlobalShortcutsRegistry::unregisterKey(const QKeySequence &key, GlobalShort
     if (!_active_keys.contains(key, shortcut)) {
         // The shortcut doesn't own the key or the key isn't grabbed
         return false;
+    }
+
+    for (int i = 0; i < key.count(); i++) {
+        auto iter = _keys_count.find(key[i].toCombined());
+        if ((iter == _keys_count.end()) || (iter.value() <= 0)) {
+            continue;
+        }
+
+        if (iter.value() == 1) {
+            _manager->grabKey(key[i].toCombined(), false);
+            _keys_count.erase(iter);
+        } else {
+            --(iter.value());
+        }
     }
 
     if (shortcut && shortcut == m_lastShortcut) {
@@ -929,6 +976,16 @@ void GlobalShortcutsRegistry::refreshServices()
 
     // Look for new apps with shortcuts
     detectAppsWithShortcuts();
+}
+
+void GlobalShortcutsRegistry::grabKeys()
+{
+    activateShortcuts();
+}
+
+void GlobalShortcutsRegistry::ungrabKeys()
+{
+    deactivateShortcuts();
 }
 
 KGlobalAccelInterface *GlobalShortcutsRegistry::interface() const
