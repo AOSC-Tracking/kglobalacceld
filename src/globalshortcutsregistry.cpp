@@ -20,15 +20,64 @@
 #include <KApplicationTrader>
 #include <KDesktopFile>
 #include <KFileUtils>
+#include <KPluginMetaData>
 #include <KSycoca>
 
 #include <QDBusConnection>
 #include <QDir>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QPluginLoader>
 #include <QStandardPaths>
 
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
+
+static bool checkPlatform(const QJsonObject &metadata, const QString &platformName)
+{
+    const QJsonArray platforms = metadata.value(QStringLiteral("MetaData")).toObject().value(QStringLiteral("platforms")).toArray();
+    return std::any_of(platforms.begin(), platforms.end(), [&platformName](const QJsonValue &value) {
+        return QString::compare(platformName, value.toString(), Qt::CaseInsensitive) == 0;
+    });
+}
+
+static KGlobalAccelInterface *loadPlugin(GlobalShortcutsRegistry *parent)
+{
+    QString platformName = QString::fromLocal8Bit(qgetenv("KGLOBALACCELD_PLATFORM"));
+    if (platformName.isEmpty()) {
+        platformName = QGuiApplication::platformName();
+    }
+
+    const QList<QStaticPlugin> staticPlugins = QPluginLoader::staticPlugins();
+    for (const QStaticPlugin &staticPlugin : staticPlugins) {
+        const QJsonObject metadata = staticPlugin.metaData();
+        if (metadata.value(QLatin1String("IID")) != QLatin1String(KGlobalAccelInterface_iid)) {
+            continue;
+        }
+        if (checkPlatform(metadata, platformName)) {
+            if (auto *interface = qobject_cast<KGlobalAccelInterface *>(staticPlugin.instance())) {
+                interface->setRegistry(parent);
+                return interface;
+            }
+        }
+    }
+
+    const QList<KPluginMetaData> candidates = KPluginMetaData::findPlugins(QStringLiteral("org.kde.kglobalacceld.platforms"));
+    for (const KPluginMetaData &candidate : candidates) {
+        QPluginLoader loader(candidate.fileName());
+        if (!checkPlatform(loader.metaData(), platformName)) {
+            continue;
+        }
+        if (auto *interface = qobject_cast<KGlobalAccelInterface *>(loader.instance())) {
+            interface->setRegistry(parent);
+            return interface;
+        }
+    }
+
+    qCWarning(KGLOBALACCELD) << "Could not find any platform plugin";
+    return nullptr;
+}
 
 void GlobalShortcutsRegistry::migrateKHotkeys()
 {
@@ -236,10 +285,13 @@ GlobalShortcutsRegistry::GlobalShortcutsRegistry()
     m_refreshServicesTimer.setSingleShot(true);
     m_refreshServicesTimer.setInterval(0);
     connect(&m_refreshServicesTimer, &QTimer::timeout, this, &GlobalShortcutsRegistry::refreshServices);
+
+    _manager = loadPlugin(this);
 }
 
 GlobalShortcutsRegistry::~GlobalShortcutsRegistry()
 {
+    delete _manager;
     m_components.clear();
     _active_keys.clear();
 }
@@ -781,6 +833,9 @@ void GlobalShortcutsRegistry::detectAppsWithShortcuts()
 
 bool GlobalShortcutsRegistry::registerKey(const QKeySequence &key, GlobalShortcut *shortcut)
 {
+    if (!_manager) {
+        return false;
+    }
     if (key.isEmpty()) {
         qCDebug(KGLOBALACCELD) << shortcut->uniqueName() << ": Attempt to register key 0.";
         return false;
@@ -798,6 +853,9 @@ bool GlobalShortcutsRegistry::registerKey(const QKeySequence &key, GlobalShortcu
 
 bool GlobalShortcutsRegistry::unregisterKey(const QKeySequence &key, GlobalShortcut *shortcut)
 {
+    if (!_manager) {
+        return false;
+    }
     if (!_active_keys.contains(key, shortcut)) {
         // The shortcut doesn't own the key or the key isn't grabbed
         return false;
@@ -871,6 +929,11 @@ void GlobalShortcutsRegistry::refreshServices()
 
     // Look for new apps with shortcuts
     detectAppsWithShortcuts();
+}
+
+KGlobalAccelInterface *GlobalShortcutsRegistry::interface() const
+{
+    return _manager;
 }
 
 uint64_t GlobalShortcutsRegistry::nextSerial()

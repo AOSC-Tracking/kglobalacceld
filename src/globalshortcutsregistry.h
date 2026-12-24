@@ -118,6 +118,8 @@ public:
 
     bool unregisterKey(const QKeySequence &key, GlobalShortcut *shortcut);
 
+    KGlobalAccelInterface *interface() const;
+
     /**
      * Generates the next available global shortcut serial. Global shortcut serials increase
      * monotonically, 1 is the first valid serial. The serial describes the time when the global
@@ -237,6 +239,8 @@ private:
      * Check whether a shortcut is permitted when the allow-list is active.
      */
     bool isShortcutAllowed(const GlobalShortcut *shortcut) const;
+
+    KGlobalAccelInterface *_manager = nullptr;
 
     GlobalShortcut *m_lastShortcut = nullptr;
     QTimer m_refreshServicesTimer;
